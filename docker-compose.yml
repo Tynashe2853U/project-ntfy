@@ -1,0 +1,65 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: project-ntfy-backend
+    restart: unless-stopped
+    ports:
+      - "5000:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      DATABASE_CONNECTION_STRING: Data Source=/app/data/ntfy_leads.db
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-https://ntfy.sh}
+      NTFY_TOPIC: ${NTFY_TOPIC:-}
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      GOOGLE_SHEETS_CREDENTIALS_JSON: ${GOOGLE_SHEETS_CREDENTIALS_JSON:-}
+      GOOGLE_SHEET_ID: ${GOOGLE_SHEET_ID:-}
+      GOOGLE_SHEET_TAB_NAME: ${GOOGLE_SHEET_TAB_NAME:-Leads}
+      # Replace JWT_SECRET via .env before deploying anywhere beyond local dev
+      JWT_SECRET: ${JWT_SECRET:-local-dev-only-jwt-secret-change-before-production-32chars}
+      JWT_ISSUER: ${JWT_ISSUER:-ProjectNtfy}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-ProjectNtfy.Backoffice}
+      JWT_EXPIRY_MINUTES: ${JWT_EXPIRY_MINUTES:-480}
+      ADMIN_SEED_EMAIL: ${ADMIN_SEED_EMAIL:-admin@projectntfy.local}
+      ADMIN_SEED_PASSWORD: ${ADMIN_SEED_PASSWORD:-ChangeMe123!}
+      ADMIN_SEED_NAME: ${ADMIN_SEED_NAME:-Demo Admin}
+    volumes:
+      - ntfy_db_data:/app/data
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Empty base URL uses Nginx's /api/ proxy to the backend container
+        VITE_API_BASE_URL: ""
+    container_name: project-ntfy-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+  # Optional self-hosted ntfy server — enable with:
+  #   docker compose --profile ntfy up --build
+  # Then set NTFY_BASE_URL=http://ntfy:80 and NTFY_TOPIC=project-ntfy-leads in .env
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    container_name: project-ntfy-server
+    profiles: ["ntfy"]
+    restart: unless-stopped
+    command: serve
+    ports:
+      - "8090:80"
+    environment:
+      TZ: UTC
+      NTFY_BASE_URL: http://localhost:8090
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+    volumes:
+      - ntfy_cache:/var/cache/ntfy
+
+volumes:
+  ntfy_db_data:
+  ntfy_cache:
